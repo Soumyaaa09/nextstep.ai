@@ -581,7 +581,7 @@ function UploadModal({ onClose, onUploadSuccess, user }) {
             <button
               className="btn btn-primary"
               style={{ width: '100%', justifyContent: 'center', marginTop: 16 }}
-              disabled={!file || uploading}
+              disabled={!file || analyzing}
               onClick={handleAnalyse}
             >
               Analyze Resume →
@@ -2160,7 +2160,7 @@ export default function App() {
               <h4>Platform</h4>
               <ul>
                 <li><a href="#">Dashboard</a></li>
-                <li><a href="#">Internships</a></li>
+                <li><a href="#" onClick={(e) => { e.preventDefault(); toast('🚀 Internships page coming soon! Stay tuned.', { icon: '🔔', style: { background: '#0F1115', color: '#F7931A', border: '1px solid rgba(247, 147, 26, 0.5)' } }) }}>Internships</a></li>
                 <li><a href="#">LinkedIn Analyzer</a></li>
                 <li><a href="#">GitHub Analyzer</a></li>
                 <li><a href="#">Admin Panel</a></li>
@@ -2171,7 +2171,7 @@ export default function App() {
               <ul>
                 <li><a href="#">About Us</a></li>
                 <li><a href="#" onClick={(e) => { e.preventDefault(); setView('blog'); window.scrollTo(0, 0); }}>Blog</a></li>
-                <li><a href="#" onClick={(e) => { e.preventDefault(); toast('🚀 Careers page coming soon! Stay tuned.', { icon: '🔔', style: { background: '#1e1b3a', color: '#c4b5fd', border: '1px solid #7c3aed' } }) }}>Careers</a></li>
+                <li><a href="#" onClick={(e) => { e.preventDefault(); toast('🚀 Careers page coming soon! Stay tuned.', { icon: '🔔', style: { background: '#0F1115', color: '#FFD600', border: '1px solid rgba(255, 214, 0, 0.5)' } }) }}>Careers</a></li>
                 <li><a href="#">Contact</a></li>
               </ul>
             </div>
