@@ -1,7 +1,7 @@
 export const statHighlights = [
-  { label: 'Resume analyses completed', value: '12K+' },
+  { label: 'Resume analyses completed', value: '200' },
   { label: 'Average ATS uplift', value: '+27%' },
-  { label: 'Mock interviews delivered', value: '48K+' },
+  { label: 'Mock interviews delivered', value: '150' },
 ]
 
 export const featureModules = [
