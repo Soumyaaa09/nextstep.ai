@@ -1,12 +1,14 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import { dashboardData, featureModules, statHighlights } from './data/mockData'
 import { useAuth } from './context/AuthContext'
+import { supabase } from './services/supabase'
 import AuthModal from './components/AuthModal'
 import DemoModal from './components/DemoModal'
 import toast from 'react-hot-toast'
 import PrivacyPolicyPage from './components/PrivacyPolicyPage'
 import TermsOfServicePage from './components/TermsOfServicePage'
 import CookiePolicyPage from './components/CookiePolicyPage'
+import BlogPage from './components/BlogPage'
 
 // Lazy-load the 3D scene to avoid blocking initial render
 const HeroScene = lazy(() => import('./components/HeroScene'))
@@ -80,7 +82,7 @@ const displaySemester = (sem) => {
 const generateDynamicMockData = (rawText, filename) => {
   let name = "Aarav Mehta"
   const cleanName = filename.replace(/_|-/g, ' ').replace(/\.[^/.]+$/, "")
-  const nameParts = cleanName.split(' ').filter(p => !/resume|cv|analysed|ats|preview/i.test(p))
+  const nameParts = cleanName.split(' ').filter(p => p.trim().length > 0 && !/resume|cv|analysed|ats|preview/i.test(p))
   if (nameParts.length > 0) {
     name = nameParts.slice(0, 2).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
   }
@@ -161,13 +163,25 @@ const generateDynamicMockData = (rawText, filename) => {
   const scoreRand = Math.floor(Math.random() * 10)
   const finalScore = scoreBase + (scoreRand - 4)
 
+  let extractedCollege = textLower.includes("nit") ? "National Institute of Technology" : "IIT Bombay"
+  const collegeMatch = rawText.match(/(?:[A-Z][a-zA-Z]*\s+){1,4}(?:University|Institute|College|School)(?:\s+of\s+(?:[A-Z][a-zA-Z]*\s*){1,3})?/);
+  if (collegeMatch) extractedCollege = collegeMatch[0].trim()
+
+  let extractedCourse = "B.Tech CSE"
+  const courseMatch = rawText.match(/(?:B\.Tech|B\.E\.|B\.Sc|Bachelor|Master|M\.Tech|BCA|MCA)(?:\s+(?:in\s+)?[A-Z][a-zA-Z]*){0,3}/);
+  if (courseMatch) extractedCourse = courseMatch[0].trim()
+
+  let extractedSemester = "8"
+  const semMatch = rawText.match(/(\d)(?:th|st|nd|rd)?\s*(?:Semester|Sem)|(?:Semester|Sem)\s*(\d)/i)
+  if (semMatch) extractedSemester = semMatch[1] || semMatch[2]
+
   return {
     user: {
       full_name: name,
       email: name.toLowerCase().replace(/ /g, ".") + "@example.com",
-      college: textLower.includes("nit") ? "National Institute of Technology" : "IIT Bombay",
-      course: "B.Tech CSE",
-      semester: "8"
+      college: extractedCollege,
+      course: extractedCourse,
+      semester: extractedSemester
     },
     career_readiness_score: finalScore + 6,
     recommended_career_path: role,
@@ -189,9 +203,11 @@ const generateDynamicMockData = (rawText, filename) => {
   }
 }
 
-const callGeminiAPI = async (rawText, filename) => {
+const sleep = (ms) => new Promise(r => setTimeout(r, ms))
+
+const callGeminiAPI = async (rawText, filename, retries = 3) => {
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY
-  if (!apiKey || apiKey === "your-gemini-api-key") {
+  if (!apiKey || apiKey.startsWith("your") || apiKey === "your_new_gemini_api_key_here" || apiKey === "your_gemini_api_key_here") {
     return generateDynamicMockData(rawText, filename)
   }
 
@@ -241,25 +257,44 @@ Resume Text:
 ${rawText}
 `
 
-  try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          responseMimeType: "application/json"
-        }
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: "application/json"
+          }
+        })
       })
-    })
 
-    if (!res.ok) throw new Error(`HTTP error ${res.status}`)
-    const json = await res.json()
-    const responseText = json.candidates[0].content.parts[0].text
-    return JSON.parse(responseText)
-  } catch (err) {
-    console.error("Gemini API call failed, falling back to dynamic mock:", err)
-    return generateDynamicMockData(rawText, filename)
+      if (!res.ok) {
+        if (res.status === 503 && attempt < retries) {
+          await sleep(2000 * attempt)
+          continue
+        }
+        throw new Error(`HTTP error ${res.status}`)
+      }
+      const json = await res.json()
+      const responseText = json?.candidates?.[0]?.content?.parts?.[0]?.text
+      if (!responseText) throw new Error("Empty response from Gemini")
+      let cleanText = responseText.trim()
+      if (cleanText.startsWith("```")) {
+        cleanText = cleanText.replace(/^```[a-zA-Z]*\n?/, "")
+        cleanText = cleanText.replace(/```$/, "")
+        cleanText = cleanText.trim()
+      }
+      return JSON.parse(cleanText)
+    } catch (err) {
+      if (attempt === retries) {
+        console.error("Gemini API call failed, falling back to dynamic mock:", err)
+        toast.error(`Gemini API Error: ${err.message}`, { duration: 6000 })
+        return generateDynamicMockData(rawText, filename)
+      }
+      await sleep(2000 * attempt)
+    }
   }
 }
 
@@ -375,33 +410,34 @@ function MetricCard({ label, value, change }) {
   )
 }
 
+// ─── Diagnostic List with View More ──────────────
+function DiagnosticList({ items, defaultShow = 3 }) {
+  const [expanded, setExpanded] = useState(false)
+  const visible = expanded ? items : items.slice(0, defaultShow)
+  const hasMore = items.length > defaultShow
+  return (
+    <div className="diagnostic-list">
+      {visible}
+      {hasMore && (
+        <button
+          className="diag-view-more-btn"
+          onClick={() => setExpanded(e => !e)}
+        >
+          {expanded
+            ? '▲ View Less'
+            : `▼ View More (${items.length - defaultShow} more)`}
+        </button>
+      )}
+    </div>
+  )
+}
+
 // ─── Upload Resume Modal ──────────────────────────
-function UploadModal({ onClose, onUploadSuccess }) {
+function UploadModal({ onClose, onUploadSuccess, user }) {
   const [dragging, setDragging] = useState(false)
   const [file, setFile]         = useState(null)
-  const [uploading, setUploading] = useState(false)
-  const [logIndex, setLogIndex] = useState(0)
+  const [analyzing, setAnalyzing] = useState(false)
   const inputRef = useRef(null)
-
-  const logs = [
-    "[SYS.ON] INITIALIZING INGRESS CHANNEL...",
-    "[INGRESS] NORMALIZING RESUME STREAM...",
-    "[INGRESS] EXTRACTING PRINTABLE CHARACTERS...",
-    "[NEXUS] EXECUTING VECTOR MATRIX PARSER...",
-    "[SYS.OK] SYNCHRONIZING RESUME STATE..."
-  ]
-
-  useEffect(() => {
-    let interval
-    if (uploading) {
-      interval = setInterval(() => {
-        setLogIndex((prev) => (prev < logs.length - 1 ? prev + 1 : prev))
-      }, 550)
-    } else {
-      setLogIndex(0)
-    }
-    return () => clearInterval(interval)
-  }, [uploading])
 
   const handleFile = (f) => {
     if (!f) return
@@ -421,7 +457,7 @@ function UploadModal({ onClose, onUploadSuccess }) {
 
   const handleAnalyse = async () => {
     if (!file) return
-    setUploading(true)
+    setAnalyzing(true)
     try {
       // 1. Read file bytes
       const reader = new FileReader()
@@ -446,20 +482,36 @@ function UploadModal({ onClose, onUploadSuccess }) {
         throw new Error("No readable text could be extracted from the file.")
       }
       
-      // 3. Request insights from Gemini AI (with a slight delay so user can read log sequence)
-      const parsedDataPromise = callGeminiAPI(rawText, file.name)
+      // 3. Upload raw file to Supabase Storage
+      if (user) {
+        try {
+          const filePath = `${user.id}/${Date.now()}_${file.name}`
+          const { error: storageError } = await supabase.storage
+            .from('resumes')
+            .upload(filePath, file, { upsert: true, contentType: file.type })
+          if (storageError) {
+            console.warn('Resume storage upload failed (non-critical):', storageError.message)
+          } else {
+            console.log('Resume stored to Supabase Storage:', filePath)
+          }
+        } catch (storageErr) {
+          console.warn('Storage upload skipped:', storageErr.message)
+        }
+      }
+
+      // Request insights from Gemini AI (with a guaranteed 2.5s min delay so 3D loader is seen)
       const [parsedData] = await Promise.all([
-        parsedDataPromise,
-        new Promise(resolve => setTimeout(resolve, 3000))
+        callGeminiAPI(rawText, file.name),
+        new Promise(resolve => setTimeout(resolve, 2500))
       ])
       
-      setUploading(false)
+      setAnalyzing(false)
       toast.success(`"${file.name}" ingested successfully!`, { icon: '🤖' })
       if (onUploadSuccess) onUploadSuccess(file.name, parsedData)
       onClose()
     } catch (err) {
       console.error("Resume ingestion failed:", err)
-      setUploading(false)
+      setAnalyzing(false)
       toast.error(`Resume normalization failed: ${err.message || 'Try another file.'}`)
     }
   }
@@ -469,18 +521,22 @@ function UploadModal({ onClose, onUploadSuccess }) {
       <div className="modal-box" onClick={(e) => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
         
-        {uploading ? (
-          <div className="telemetry-log-console">
-            <div className="console-header">
-              <span className="console-title">Resume Upload Console</span>
+        {analyzing ? (
+          <div className="telemetry-log-console" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '50px 0', minHeight: 280 }}>
+            <div className="loader-3d-wrapper">
+              <div className="cube-3d">
+                <div className="face front"></div>
+                <div className="face back"></div>
+                <div className="face right"></div>
+                <div className="face left"></div>
+                <div className="face top"></div>
+                <div className="face bottom"></div>
+              </div>
             </div>
-            <div className="console-logs">
-              {logs.slice(0, logIndex + 1).map((log, idx) => (
-                <div key={idx} className="console-log-line">
-                  <span className="log-arrow">&gt;</span> {log}
-                </div>
-              ))}
-              {logIndex < logs.length - 1 && <span className="log-cursor">█</span>}
+            <div className="analyzing-text-wrapper" style={{ marginTop: 50 }}>
+              <span className="analyzing-text-pulse" style={{ color: '#FFD600', fontFamily: 'JetBrains Mono', fontSize: '0.85rem', letterSpacing: '0.05em' }}>
+                EXTRACTING CAREER INTELLIGENCE...
+              </span>
             </div>
           </div>
         ) : (
@@ -820,6 +876,7 @@ export default function App() {
   // Interactive Dashboard States
   const [completedWeeks, setCompletedWeeks] = useState([])
   const [completedActions, setCompletedActions] = useState([])
+  const [actionsExpanded, setActionsExpanded] = useState(false)
   
   // Interview Simulator States
   const [interviewActive, setInterviewActive] = useState(false)
@@ -906,7 +963,7 @@ export default function App() {
                   Check off items as you complete them to increase your profile strength.
                 </p>
                 <div className="action-checklist">
-                  {suggestions.map((suggestion, index) => {
+                  {suggestions.slice(0, actionsExpanded ? suggestions.length : 3).map((suggestion, index) => {
                     const isDone = completedActions.includes(index)
                     return (
                       <div 
@@ -928,6 +985,15 @@ export default function App() {
                       </div>
                     )
                   })}
+                  {suggestions.length > 3 && (
+                    <button
+                      className="diag-view-more-btn"
+                      onClick={() => setActionsExpanded(e => !e)}
+                      style={{ marginTop: '12px' }}
+                    >
+                      {actionsExpanded ? '▲ View Less' : `▼ View More (${suggestions.length - 3} more)`}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -994,20 +1060,23 @@ export default function App() {
 
               <div className="diagnostic-card">
                 <h4 style={{ fontSize: '0.95rem', fontWeight: 700 }}>🔍 ATS Parser Diagnosis</h4>
-                <div className="diagnostic-list">
-                  {analysis.strengths.map((str, i) => (
-                    <div key={`str-${i}`} className="diagnostic-item strength">
-                      <span className="diagnostic-icon">✅</span>
-                      <span><strong>Strength:</strong> {str}</span>
-                    </div>
-                  ))}
-                  {analysis.weaknesses.map((weak, i) => (
-                    <div key={`weak-${i}`} className="diagnostic-item weakness">
-                      <span className="diagnostic-icon">⚠️</span>
-                      <span><strong>Weakness:</strong> {weak}</span>
-                    </div>
-                  ))}
-                </div>
+                <DiagnosticList
+                  defaultShow={3}
+                  items={[
+                    ...analysis.strengths.map((str, i) => (
+                      <div key={`str-${i}`} className="diagnostic-item strength">
+                        <span className="diagnostic-icon">✅</span>
+                        <span><strong>Strength:</strong> {str}</span>
+                      </div>
+                    )),
+                    ...analysis.weaknesses.map((weak, i) => (
+                      <div key={`weak-${i}`} className="diagnostic-item weakness">
+                        <span className="diagnostic-icon">⚠️</span>
+                        <span><strong>Weakness:</strong> {weak}</span>
+                      </div>
+                    ))
+                  ]}
+                />
               </div>
             </div>
 
@@ -1731,6 +1800,7 @@ export default function App() {
       {modal === 'upload' && (
         <UploadModal
           onClose={closeModal}
+          user={user}
           onUploadSuccess={(filename, parsedData) => {
             setAnalyzedFile(filename)
             setAnalyzedData(parsedData)
@@ -2037,6 +2107,7 @@ export default function App() {
       {view === 'privacy' && <PrivacyPolicyPage onBack={() => { setView('home'); window.scrollTo(0, 0); }} />}
       {view === 'terms' && <TermsOfServicePage onBack={() => { setView('home'); window.scrollTo(0, 0); }} />}
       {view === 'cookie' && <CookiePolicyPage onBack={() => { setView('home'); window.scrollTo(0, 0); }} />}
+      {view === 'blog' && <BlogPage onBack={() => { setView('home'); window.scrollTo(0, 0); }} />}
 
       {/* ── Footer ── */}
       <footer className="footer footer-3d">
@@ -2099,8 +2170,8 @@ export default function App() {
               <h4>Company</h4>
               <ul>
                 <li><a href="#">About Us</a></li>
-                <li><a href="#">Blog</a></li>
-                <li><a href="#">Careers</a></li>
+                <li><a href="#" onClick={(e) => { e.preventDefault(); setView('blog'); window.scrollTo(0, 0); }}>Blog</a></li>
+                <li><a href="#" onClick={(e) => { e.preventDefault(); toast('🚀 Careers page coming soon! Stay tuned.', { icon: '🔔', style: { background: '#1e1b3a', color: '#c4b5fd', border: '1px solid #7c3aed' } }) }}>Careers</a></li>
                 <li><a href="#">Contact</a></li>
               </ul>
             </div>

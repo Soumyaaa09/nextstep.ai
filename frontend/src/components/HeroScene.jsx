@@ -14,9 +14,9 @@ function ParticleField({ count = 1800, mouse }) {
     const sizes = new Float32Array(count)
     const speeds = new Float32Array(count)
 
-    const violet = new THREE.Color('#8EE7D8')
-    const cyan = new THREE.Color('#57D8A4')
-    const white = new THREE.Color('#e6faf6')
+    const violet = new THREE.Color('#F7931A') // Bitcoin Orange
+    const cyan = new THREE.Color('#EA580C')   // Burnt Orange
+    const white = new THREE.Color('#FFD600')  // Digital Gold
 
     for (let i = 0; i < count; i++) {
       const i3 = i * 3
@@ -108,8 +108,8 @@ function ConnectionLines({ mouse }) {
     const pos = new Float32Array(lineCount * 6)
     const col = new Float32Array(lineCount * 6)
 
-    const violet = new THREE.Color('#8EE7D8')
-    const cyan = new THREE.Color('#57D8A4')
+    const violet = new THREE.Color('#F7931A')
+    const cyan = new THREE.Color('#FFD600')
 
     for (let i = 0; i < lineCount; i++) {
       const i6 = i * 6
@@ -190,7 +190,7 @@ function FloatingGeometry() {
         <mesh ref={glowRef}>
           <icosahedronGeometry args={[1.6, 1]} />
           <meshBasicMaterial
-            color="#8EE7D8"
+            color="#F7931A"
             wireframe
             transparent
             opacity={0.15}
@@ -200,9 +200,9 @@ function FloatingGeometry() {
         <mesh ref={meshRef}>
           <icosahedronGeometry args={[1.1, 4]} />
           <MeshDistortMaterial
-            color="#0e3f36"
-            emissive="#8EE7D8"
-            emissiveIntensity={0.4}
+            color="#2a1205"
+            emissive="#EA580C"
+            emissiveIntensity={0.6}
             roughness={0.3}
             metalness={0.8}
             distort={0.25}
@@ -233,9 +233,9 @@ function SecondaryShape() {
       <mesh ref={ref} position={[-4, -1.5, -4]}>
         <torusGeometry args={[0.8, 0.25, 16, 48]} />
         <MeshWobbleMaterial
-          color="#0a3a2d"
-          emissive="#57D8A4"
-          emissiveIntensity={0.5}
+          color="#312200"
+          emissive="#FFD600"
+          emissiveIntensity={0.6}
           roughness={0.4}
           metalness={0.6}
           factor={0.3}
