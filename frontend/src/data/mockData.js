@@ -171,7 +171,7 @@ export const dashboardData = {
     },
   },
   Admin: {
-    badge: 'Admin Panel',
+    badge: 'Dashboard',
     title: 'Operations, usage, and platform health',
     metrics: [
       { label: 'Active Users', value: '1,284', change: '+9% this week' },

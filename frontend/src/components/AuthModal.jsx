@@ -5,9 +5,9 @@ import toast from 'react-hot-toast'
 
 export default function AuthModal({ mode = 'signup', onClose }) {
   const { signUp, signIn, user, resetPassword } = useAuth()
-  const [tab, setTab]         = useState(mode)
+  const [tab, setTab] = useState(mode)
   const [loading, setLoading] = useState(false)
-  const [errors,  setErrors]  = useState({})
+  const [errors, setErrors] = useState({})
 
   // Close automatically when auth state changes (user signs in)
   useEffect(() => {
@@ -28,16 +28,16 @@ export default function AuthModal({ mode = 'signup', onClose }) {
   const validate = () => {
     const e = {}
     if (tab === 'signup') {
-      if (!form.fullName.trim())       e.fullName = 'Full name is required.'
-      if (!form.college.trim())        e.college  = 'College is required.'
+      if (!form.fullName.trim()) e.fullName = 'Full name is required.'
+      if (!form.college.trim()) e.college = 'College is required.'
       if (form.password !== form.confirmPassword)
-                                       e.confirmPassword = 'Passwords do not match.'
+        e.confirmPassword = 'Passwords do not match.'
     }
-    if (!form.email.trim())            e.email    = 'Email is required.'
+    if (!form.email.trim()) e.email = 'Email is required.'
     if (!/\S+@\S+\.\S+/.test(form.email))
-                                       e.email    = 'Enter a valid email.'
-    if (!form.password)                e.password = 'Password is required.'
-    if (form.password.length < 6)      e.password = 'Minimum 6 characters.'
+      e.email = 'Enter a valid email.'
+    if (!form.password) e.password = 'Password is required.'
+    if (form.password.length < 6) e.password = 'Minimum 6 characters.'
     return e
   }
 
@@ -78,6 +78,8 @@ export default function AuthModal({ mode = 'signup', onClose }) {
           // onClose handled by useEffect above
         }
       }
+    } catch (err) {
+      toast.error(err?.message || 'Something went wrong. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -94,9 +96,8 @@ export default function AuthModal({ mode = 'signup', onClose }) {
       <div className="modal-box" onClick={(e) => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
 
-        {/* Logo */}
-        <div className="modal-logo">
-          <img src="/logo.png" alt="NextStep.ai" className="brand-logo-img" style={{ margin: '0 auto' }} />
+        <div className="modal-logo" style={{ display: 'flex', justifyContent: 'center', marginBottom: '1.5rem', color: '#F7931A' }}>
+          <h2 style={{ margin: 0, textAlign: 'center' }}><b>Nextstep.ai</b></h2>
         </div>
 
         {/* Tabs */}
@@ -241,11 +242,11 @@ export default function AuthModal({ mode = 'signup', onClose }) {
         <p className="modal-footer-note">
           {tab === 'signup'
             ? <>Already have an account?{' '}
-                <button type="button" className="link-btn" onClick={() => switchTab('signin')}>Sign in</button>
-              </>
+              <button type="button" className="link-btn" onClick={() => switchTab('signin')}>Sign in</button>
+            </>
             : <>Don't have an account?{' '}
-                <button type="button" className="link-btn" onClick={() => switchTab('signup')}>Create one free</button>
-              </>
+              <button type="button" className="link-btn" onClick={() => switchTab('signup')}>Create one free</button>
+            </>
           }
         </p>
       </div>
